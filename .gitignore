@@ -1,0 +1,12 @@
+.nsgo/
+dist/
+shot_*.png
+
+# 签名与密钥：绝不入库
+keys/
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+keystore-password.txt

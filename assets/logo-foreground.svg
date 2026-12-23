@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" width="432" height="432">
+  <!-- Android 自适应图标前景：logo 必须落在中心 264px 内 -->
+  <g transform="translate(84 84)">
+    <rect x="0" y="0" width="264" height="264" rx="34" ry="34" fill="#FFFFFF"/>
+    <rect x="34" y="46" width="196" height="24" rx="12" ry="12" fill="#2563EB"/>
+    <rect x="34" y="92" width="132" height="16" rx="8" ry="8" fill="#93C5FD"/>
+    <rect x="34" y="120" width="160" height="16" rx="8" ry="8" fill="#93C5FD"/>
+    <circle cx="132" cy="196" r="46" fill="#DCFCE7"/>
+    <path d="M108 196 l18 18 l36 -38" fill="none" stroke="#16A34A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

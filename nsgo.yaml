@@ -1,0 +1,56 @@
+name: easywords
+id: dev.nsgo.easywords
+version: 0.0.09
+
+icon:
+  # 方形 PNG，覆盖除 Apple 家族外的所有目标（Windows / Android / Web）。
+  png: assets/Icon.png
+  android:
+    # 自适应图标：前景 432px（logo 在中心 264px）、纯色背景、13+ 的单色层。
+    foreground: assets/IconForeground.png
+    background: "#2563EB"
+    monochrome: assets/IconMonochrome.png
+
+# macOS and iOS use assets/AppIcon.icon with Xcode 26 or later. macOS also
+# accepts assets/AppIcon.icns; with older Xcode it uses that .icns, then
+# assets/Icon.png. The other targets, and Apple ones without those, use the
+# PNG. An Apple TV's icon is a wide layered card and an Apple Watch's is drawn
+# in circles, so each takes files of its own; name them here:
+# icon:
+#   apple: assets/AppIcon.icon  # an Icon Composer .icon; macOS also takes .icns
+#   png: assets/Icon.png        # a square PNG, 1024 pixels wide
+#   tvos: assets/AppIconTV.brandassets  # layered brand assets, or a wide PNG
+#   watchos: assets/AppIconWatch.icon   # an .icon drawn in circles, or a square PNG
+# nsgo dev uses the same names ending in -dev where they exist, or the files
+# dev.icon names.
+
+dev:
+  # native: this machine's backend; web: the browser; ios: a connected iPhone; ios_simulator; android: a connected device or emulator.
+  target: native
+  # true, the default, rebuilds and restarts on save; false runs once and exits with the app.
+  hot_reload: true
+
+sign:
+  # Android 正式签名密钥（PKCS#12）。密码由环境变量 NSGO_KEYSTORE_PASSWORD 提供。
+  keystore: keys/easywords-release.p12
+  key_alias: easywords
+
+release:
+  # 应用发布所在的 GitHub 仓库：更新清单和安装包从它的 Release 下载。
+  github: 2118505078xyh1/easywords
+
+updates:
+  # 更新清单的签名公钥（私钥在构建环境的 NSGO_UPDATES_KEY 里，不入库）。
+  key: aS/OwrqUR5DQvM4D6AHTiBdv+ERLnDJkNMLrvPCFDfI=
+  # 国内镜像：先把完整 GitHub 地址接在镜像前缀后面尝试，失败再回源。
+  mirrors:
+    - https://ghproxy.net/
+  # 启动时自动检查更新。
+  automatic: true
+
+build:
+  output: dist
+  # true opens the output directory after building.
+  open: false
+  targets: [windows_x64, android_arm64]
+
