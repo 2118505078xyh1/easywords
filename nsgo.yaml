@@ -1,6 +1,6 @@
 name: easywords
 id: dev.nsgo.easywords
-version: 0.0.09
+version: 0.0.10
 
 icon:
   # 方形 PNG，覆盖除 Apple 家族外的所有目标（Windows / Android / Web）。
