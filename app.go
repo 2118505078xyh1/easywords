@@ -722,7 +722,7 @@ func Root(cx *core.Scope) core.Node {
 							ui.Button{Text: "换词书", Variant: ui.ButtonGhost, TestID: "nav-books", OnPress: func() { goScreen("books") }},
 							spacer(),
 							ui.Button{Text: "统计", Variant: ui.ButtonGhost, TestID: "nav-stats", OnPress: func() { goScreen("stats") }},
-							ui.Button{Text: "单词设置", Variant: ui.ButtonGhost, TestID: "nav-settings", OnPress: func() { goScreen("settings") }},
+							ui.Button{Text: "设置", Variant: ui.ButtonGhost, TestID: "nav-settings", OnPress: func() { goScreen("settings") }},
 						}}
 					},
 				},
@@ -857,7 +857,16 @@ func reviewCard(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 				}}
 			}},
 			core.Show{When: answered, Then: func(*core.Scope) core.Node {
-				return resultText(cx, current, chosen, 16)
+				return core.View{Style: core.Style{Direction: core.Row, Gap: 12, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
+					resultText(cx, current, chosen, 16),
+					primaryButton("继续", "next", func() {
+						if current.Get().correct(chosen.Get()) {
+							rate(domain.Good)
+						} else {
+							rate(domain.Again)
+						}
+					}),
+				}}
 			}},
 		},
 	}
@@ -866,7 +875,7 @@ func reviewCard(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 			core.Show{
 				When: func() bool { return !answered() },
 				Then: func(*core.Scope) core.Node { return optionsList(cx, current, chosen) },
-				Else: func(*core.Scope) core.Node { return feedback(cx, current, chosen, detailTab, rate) },
+				Else: func(*core.Scope) core.Node { return feedback(cx, current, detailTab) },
 			},
 		}},
 	}}
@@ -921,15 +930,14 @@ func optionRow(cx *core.Scope, idx int, text func() string, onPress func()) core
 	}
 }
 
-// resultText 是"答对了 / 答错了，正确答案：…"这一行。
+// resultText 是"答对了 / 答错了"这一行（正确答案就在下方详情里，这里不再重复）。
 func resultText(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], size float32) core.Node {
 	colors := ui.ColorsOf(cx)
 	text := func() string {
-		v := current.Get()
-		if v.correct(chosen.Get()) {
+		if current.Get().correct(chosen.Get()) {
 			return "✓ 答对了"
 		}
-		return "✗ 答错了，正确答案：" + answerText(v)
+		return "✗ 答错了"
 	}
 	color := func() core.Color {
 		if current.Get().correct(chosen.Get()) {
@@ -944,7 +952,7 @@ func resultText(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 
 // feedback 显示解析与"继续"：释义、例句始终平铺；
 // 词形变化/近义词/反义词/发音相近做成一排按钮，点哪个显示哪个。
-func feedback(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], detailTab *core.Signal[string], rate func(domain.Rating)) core.Node {
+func feedback(cx *core.Scope, current *core.Memo[cardView], detailTab *core.Signal[string]) core.Node {
 	colors := ui.ColorsOf(cx)
 	meaning := func() string { return current.Get().meaning }
 
@@ -1003,18 +1011,6 @@ func feedback(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[
 			}}
 		}},
 	}
-	children = append(children, core.View{Style: core.Style{Direction: core.Row, Gap: 10, AlignItems: core.AlignCenter}, Children: []core.Node{
-		primaryButton("继续", "next", func() {
-			if current.Get().correct(chosen.Get()) {
-				rate(domain.Good)
-			} else {
-				rate(domain.Again)
-			}
-		}),
-		ui.Button{Text: "复制", Variant: ui.ButtonGhost, TestID: "copy-detail", OnPress: func() {
-			cx.SetClipboard(detailCopyText(current.Get()))
-		}},
-	}})
 	return core.View{Style: core.Style{Gap: 10}, Children: children}
 }
 
@@ -1555,7 +1551,7 @@ func formatLookup(ms []dictionary.Match) string {
 
 func settingsView(cx *core.Scope, store *core.Persisted[AppData], newLimit, reviewLimit, settingsMsg *core.Signal[string], save func(), setTheme func(string)) core.Node {
 	colors := ui.ColorsOf(cx)
-	return pageFrame(cx, "单词设置", func() []core.Node {
+	return pageFrame(cx, "设置", func() []core.Node {
 		return []core.Node{
 			inputRow(cx, "新词", "new-input", newLimit),
 			inputRow(cx, "每日复习上限", "review-input", reviewLimit),

@@ -99,7 +99,7 @@ func TestWordCorrectAnswer(t *testing.T) {
 	}
 }
 
-// 答错单选：显示"答错了"+ 正确答案，记录 Again，并进入错题本。
+// 答错单选：显示"答错了"（不重复正确答案），记录 Again，并进入错题本。
 func TestWordWrongEntersNotebook(t *testing.T) {
 	app := nsgotest.Start(t, Root)
 	front := app.Find("id:question").Text
@@ -108,8 +108,8 @@ func TestWordWrongEntersNotebook(t *testing.T) {
 
 	app.Press(fmt.Sprintf("id:option-%d", wrong))
 	app.WaitFor("id:result", time.Second)
-	if got := app.Find("id:result").Text; !strings.Contains(got, "答错") || !strings.Contains(got, "正确答案") {
-		t.Fatalf("result = %q, want 答错 + 正确答案", got)
+	if got := app.Find("id:result").Text; !strings.Contains(got, "答错") || strings.Contains(got, "正确答案") {
+		t.Fatalf("result = %q, want 答错 without 正确答案", got)
 	}
 	app.Press("id:next")
 
