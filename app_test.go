@@ -819,7 +819,7 @@ func TestFeedbackShowsRichWordDetail(t *testing.T) {
 	app.Press(fmt.Sprintf("id:option-%d", wrong))
 	app.WaitFor("id:result", time.Second)
 
-	// 释义应最先出现。
+	// 释义与例句始终平铺显示。
 	if !app.Exists("id:meaning") {
 		t.Fatal("feedback should show the word's own meaning")
 	}
@@ -827,10 +827,18 @@ func TestFeedbackShowsRichWordDetail(t *testing.T) {
 	if strings.Count(ex, "\n") < 3 {
 		t.Fatalf("want multiple examples (English + Chinese), got:\n%s", ex)
 	}
-	for _, id := range []string{"id:forms", "id:synonyms"} {
-		if !app.Exists(id) {
-			t.Fatalf("feedback missing %s", id)
+	// 词形变化/近义词等是同一排按钮，点哪个显示哪个。
+	for _, key := range []string{"forms", "synonyms"} {
+		chip := "id:detail-tab-" + key
+		if !app.Exists(chip) {
+			t.Fatalf("feedback missing tab %s", chip)
 		}
+		app.Press(chip)
+		app.WaitFor("id:"+key, time.Second)
+	}
+	// 例句平铺，不随分类切换消失。
+	if !app.Exists("id:examples") {
+		t.Fatal("examples should stay visible")
 	}
 }
 

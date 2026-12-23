@@ -380,6 +380,9 @@ func Root(cx *core.Scope) core.Node {
 	cx.SetAppearance(appearanceOf(store.Get().Theme))
 	screen := core.NewSignal(cx, "review")
 	chosen := core.NewSignal(cx, -1)
+	// detailTab 记录单词详情里当前选中的分类（例句/释义/词形变化…）。
+	// 空字符串表示"用默认分类"（第一个有内容的，通常是例句）。
+	detailTab := core.NewSignal(cx, "")
 	wrongOnly := core.NewSignal(cx, false)
 	selectedDay := core.NewSignal(cx, "")
 	newLimit := core.NewSignal(cx, "")
@@ -536,6 +539,7 @@ func Root(cx *core.Scope) core.Node {
 			return d
 		})
 		chosen.Set(-1)
+		detailTab.Set("")
 	}
 
 	goScreen := func(s string) {
@@ -657,7 +661,7 @@ func Root(cx *core.Scope) core.Node {
 		return core.Show{When: func() bool { return screen.Get() == name }, Then: then, Else: els}
 	}
 	body := page("review",
-		func(*core.Scope) core.Node { return reviewView(cx, current, chosen, rate) },
+		func(*core.Scope) core.Node { return reviewView(cx, current, chosen, detailTab, rate) },
 		func(*core.Scope) core.Node {
 			return page("books",
 				func(*core.Scope) core.Node { return booksPage(cx, store, selectBook, reciteAgain, resetCount) },
@@ -812,7 +816,7 @@ func deckChip(cx *core.Scope, label, testID string, active func() bool, onPress 
 }
 
 // reviewView 是复习页：进度 chips + 一张大卡片（题干 + 四行选项 / 判分反馈）。
-func reviewView(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], rate func(domain.Rating)) core.Node {
+func reviewView(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], detailTab *core.Signal[string], rate func(domain.Rating)) core.Node {
 	return core.View{Style: core.Style{FlexGrow: 1, Gap: 16, Direction: core.Column}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 			chip(cx, "chip-remaining", func() string { return fmt.Sprintf("剩余 %d", current.Get().remaining) }),
@@ -823,7 +827,7 @@ func reviewView(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 			When: func() bool { return current.Get().done },
 			Then: func(*core.Scope) core.Node { return doneView(cx) },
 			Else: func(*core.Scope) core.Node {
-				return reviewCard(cx, current, chosen, rate)
+				return reviewCard(cx, current, chosen, detailTab, rate)
 			},
 		},
 	}}
@@ -832,7 +836,7 @@ func reviewView(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 
 // reviewCard 是背单词的主界面：单词与音标居中，选项两列排布；
 // 选完后整页换成词条详情（释义、例句、词形变化、近反义词、发音相近）。
-func reviewCard(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], rate func(domain.Rating)) core.Node {
+func reviewCard(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], detailTab *core.Signal[string], rate func(domain.Rating)) core.Node {
 	colors := ui.ColorsOf(cx)
 	answered := func() bool { return chosen.Get() >= 0 }
 	head := core.View{
@@ -862,7 +866,7 @@ func reviewCard(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 			core.Show{
 				When: func() bool { return !answered() },
 				Then: func(*core.Scope) core.Node { return optionsList(cx, current, chosen) },
-				Else: func(*core.Scope) core.Node { return feedback(cx, current, chosen, rate) },
+				Else: func(*core.Scope) core.Node { return feedback(cx, current, chosen, detailTab, rate) },
 			},
 		}},
 	}}
@@ -938,53 +942,146 @@ func resultText(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signa
 		StyleFunc: func() core.Style { return core.Style{Color: color()} }, TestID: "result"}
 }
 
-// feedback 显示解析与"继续"。
-func feedback(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], rate func(domain.Rating)) core.Node {
+// feedback 显示解析与"继续"：释义、例句始终平铺；
+// 词形变化/近义词/反义词/发音相近做成一排按钮，点哪个显示哪个。
+func feedback(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], detailTab *core.Signal[string], rate func(domain.Rating)) core.Node {
 	colors := ui.ColorsOf(cx)
-	v := current.Get()
 	meaning := func() string { return current.Get().meaning }
-	sections := []core.Node{
-		// 1) 本词释义
+
+	// effKey 是关联分类里当前生效的那个：优先用户点选且存在的，否则取第一个。
+	effKey := func() string {
+		tabs := wordTabs(current.Get())
+		if len(tabs) == 0 {
+			return ""
+		}
+		sel := detailTab.Get()
+		for _, t := range tabs {
+			if t.Key == sel {
+				return sel
+			}
+		}
+		return tabs[0].Key
+	}
+
+	// 关联分类按钮（只显示当前词有内容的分类）。
+	chips := make([]core.Node, 0, 4)
+	for _, t := range wordTabs(current.Get()) {
+		key := t.Key
+		chips = append(chips, detailTabChip(cx, t.Title, "detail-tab-"+key,
+			func() bool { return effKey() == key },
+			func() { detailTab.Set(key) }))
+	}
+
+	section := func(key, title string) core.Node {
+		return core.Show{
+			When: func() bool { return effKey() == key },
+			Then: func(*core.Scope) core.Node {
+				return detailCard(cx, title, func() string { return wordTabText(current.Get(), key) }, key, colors.Text)
+			},
+		}
+	}
+
+	children := []core.Node{
+		// 1) 本词释义（平铺）
 		core.Show{When: func() bool { return meaning() != "" }, Then: func(*core.Scope) core.Node {
 			return detailCard(cx, "释义", meaning, "meaning", colors.Text)
 		}},
-		// 2) 例句
+		// 2) 例句（平铺）
 		core.Show{When: func() bool { return len(current.Get().examples) > 0 }, Then: func(*core.Scope) core.Node {
 			return detailCard(cx, "例句", func() string { return exampleText(current.Get().examples) }, "examples", colors.Text)
 		}},
-		// 3) 词形变化
-		core.Show{When: func() bool { return len(current.Get().forms) > 0 }, Then: func(*core.Scope) core.Node {
-			return detailCard(cx, "词形变化", func() string { return relatedText(current.Get().forms) }, "forms", colors.Text)
+		// 3) 关联分类：一排按钮 + 选中内容
+		core.Show{When: func() bool { return len(chips) > 0 }, Then: func(*core.Scope) core.Node {
+			return core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: chips}
 		}},
-		// 4) 近义词
-		core.Show{When: func() bool { return len(current.Get().synonyms) > 0 }, Then: func(*core.Scope) core.Node {
-			return detailCard(cx, "近义词", func() string { return relatedText(current.Get().synonyms) }, "synonyms", colors.Text)
-		}},
-		// 5) 反义词
-		core.Show{When: func() bool { return len(current.Get().antonyms) > 0 }, Then: func(*core.Scope) core.Node {
-			return detailCard(cx, "反义词", func() string { return relatedText(current.Get().antonyms) }, "antonyms", colors.Text)
-		}},
-		// 6) 发音相近
-		core.Show{When: func() bool { return len(current.Get().similar) > 0 }, Then: func(*core.Scope) core.Node {
-			return detailCard(cx, "发音相近", func() string { return relatedText(current.Get().similar) }, "similar", colors.Text)
+		core.Show{When: func() bool { return len(chips) > 0 }, Then: func(*core.Scope) core.Node {
+			return core.View{Style: core.Style{Gap: 10}, Children: []core.Node{
+				section("forms", "词形变化"),
+				section("synonyms", "近义词"),
+				section("antonyms", "反义词"),
+				section("similar", "发音相近"),
+			}}
 		}},
 	}
-	_ = v
-	return core.View{Style: core.Style{Gap: 10}, Children: []core.Node{
-		core.View{Style: core.Style{Gap: 10}, Children: sections},
-		core.View{Style: core.Style{Direction: core.Row, Gap: 10, AlignItems: core.AlignCenter}, Children: []core.Node{
-			primaryButton("继续", "next", func() {
-				if current.Get().correct(chosen.Get()) {
-					rate(domain.Good)
-				} else {
-					rate(domain.Again)
-				}
-			}),
-			ui.Button{Text: "复制", Variant: ui.ButtonGhost, TestID: "copy-detail", OnPress: func() {
-				cx.SetClipboard(detailCopyText(current.Get()))
-			}},
+	children = append(children, core.View{Style: core.Style{Direction: core.Row, Gap: 10, AlignItems: core.AlignCenter}, Children: []core.Node{
+		primaryButton("继续", "next", func() {
+			if current.Get().correct(chosen.Get()) {
+				rate(domain.Good)
+			} else {
+				rate(domain.Again)
+			}
+		}),
+		ui.Button{Text: "复制", Variant: ui.ButtonGhost, TestID: "copy-detail", OnPress: func() {
+			cx.SetClipboard(detailCopyText(current.Get()))
 		}},
-	}}
+	}})
+	return core.View{Style: core.Style{Gap: 10}, Children: children}
+}
+
+// wordTab 是详情里「词形变化/近义词/反义词/发音相近」的一个分类。
+type wordTab struct {
+	Key   string
+	Title string
+}
+
+// wordTabs 返回当前词有内容的关联分类，按展示顺序排列。
+func wordTabs(v cardView) []wordTab {
+	var ts []wordTab
+	if len(v.forms) > 0 {
+		ts = append(ts, wordTab{Key: "forms", Title: "词形变化"})
+	}
+	if len(v.synonyms) > 0 {
+		ts = append(ts, wordTab{Key: "synonyms", Title: "近义词"})
+	}
+	if len(v.antonyms) > 0 {
+		ts = append(ts, wordTab{Key: "antonyms", Title: "反义词"})
+	}
+	if len(v.similar) > 0 {
+		ts = append(ts, wordTab{Key: "similar", Title: "发音相近"})
+	}
+	return ts
+}
+
+// wordTabText 返回某个关联分类的正文。
+func wordTabText(v cardView, key string) string {
+	switch key {
+	case "forms":
+		return relatedText(v.forms)
+	case "synonyms":
+		return relatedText(v.synonyms)
+	case "antonyms":
+		return relatedText(v.antonyms)
+	case "similar":
+		return relatedText(v.similar)
+	}
+	return ""
+}
+
+// detailTabChip 是详情里的一枚分类按钮：选中为强调色实心，未选中为浅色描边。
+func detailTabChip(cx *core.Scope, title, testID string, selected func() bool, onPress func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	return base.Button{
+		TestID:   testID,
+		Selected: selected,
+		OnPress:  func(core.PressEvent) { onPress() },
+		Style:    core.Style{CornerRadius: 999, BorderWidth: 1, Padding: core.Symmetric(6, 14)},
+		StyleFunc: func() core.Style {
+			if selected() {
+				return core.Style{Background: colors.Accent(), BorderColor: colors.Accent()}
+			}
+			return core.Style{Background: colors.Surface(), BorderColor: colors.Line()}
+		},
+		Children: []core.Node{core.Text{
+			Content: title,
+			Style:   core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
+			StyleFunc: func() core.Style {
+				if selected() {
+					return core.Style{Color: colors.OnAccent()}
+				}
+				return core.Style{Color: colors.Muted()}
+			},
+		}},
+	}
 }
 
 // detailCard 是详情里的一个小节：标题 + 正文。
