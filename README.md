@@ -3,6 +3,11 @@
 一个完全本地运行的记忆卡片应用：**背单词**与**刷题**共用同一套间隔重复内核。
 Go 全栈，UI 用 [NSGo](https://nsgo.dev)，同一套代码在桌面跑，也打包成 Android APK。
 
+## 下载
+
+- 🌐 网页介绍与下载：<https://2118505078xyh1.github.io/easywords/>
+- ⬇️ 直接下载：见 [Releases](https://github.com/2118505078xyh1/easywords/releases)（Android APK / Windows 安装包）
+
 ## 现状（M0–M3 主体完成）
 
 - ✅ 内核（`internal/`）：FSRS-5 调度、复习队列、CSV/JSON 导入器、今日统计、选择题判分、错题集合与每日计数，纯 Go、零 UI 依赖，单测覆盖（72 个）。

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>easywords · 完全离线的背单词 App</title>
+<meta name="description" content="easywords 是一款完全离线运行的背单词 App：七本词书、真实例句、FSRS 间隔重复、发音音标、错题本与统计日历。开源免费，支持 Android 与 Windows。">
+<meta name="theme-color" content="#2563EB">
+<meta property="og:title" content="easywords · 完全离线的背单词 App">
+<meta property="og:description" content="七本词书、真实例句、FSRS 间隔重复、发音音标。开源免费，Android 与 Windows 可用。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/icon.png">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root{
+    --blue:#2563EB; --blue-dark:#1E40AF; --blue-soft:#EFF4FF;
+    --ink:#0f172a; --muted:#64748b; --faint:#94a3b8;
+    --bg:#f8fafc; --card:#ffffff; --line:#e2e8f0; --line-soft:#eef2f7;
+    --radius:18px; --shadow:0 12px 34px -18px rgba(15,23,42,.28);
+    --shadow-lg:0 30px 60px -30px rgba(37,99,235,.45);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit; text-decoration:none}
+  img{max-width:100%; display:block}
+  .wrap{width:100%; max-width:1120px; margin:0 auto; padding:0 22px}
+  .muted{color:var(--muted)}
+
+  /* ---------- 顶部导航 ---------- */
+  .nav{
+    position:sticky; top:0; z-index:50;
+    background:rgba(248,250,252,.82); backdrop-filter:saturate(160%) blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav .wrap{display:flex; align-items:center; gap:12px; height:62px}
+  .brand{display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; letter-spacing:.2px}
+  .brand img{width:30px; height:30px; border-radius:9px; box-shadow:0 4px 10px -4px rgba(37,99,235,.6)}
+  .nav .spacer{flex:1}
+  .nav a.link{padding:8px 12px; border-radius:10px; color:var(--muted); font-size:14.5px}
+  .nav a.link:hover{color:var(--ink); background:#eef2f7}
+  .nav a.ghost-btn{
+    padding:8px 14px; border:1px solid var(--line); border-radius:10px; font-size:14.5px; font-weight:600;
+    background:#fff; transition:.15s;
+  }
+  .nav a.ghost-btn:hover{border-color:#c7d2fe; color:var(--blue); transform:translateY(-1px)}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:9px;
+    padding:14px 24px; border-radius:13px; font-size:15.5px; font-weight:650; cursor:pointer;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+    white-space:nowrap;
+  }
+  .btn:hover{transform:translateY(-2px); box-shadow:0 12px 24px -12px rgba(15,23,42,.35)}
+  .btn.primary{
+    background:linear-gradient(135deg,var(--blue),var(--blue-dark));
+    border-color:transparent; color:#fff; box-shadow:var(--shadow-lg);
+  }
+  .btn.primary:hover{box-shadow:0 20px 40px -16px rgba(37,99,235,.6)}
+  .btn svg{width:19px; height:19px; flex:none}
+  .btn.small{padding:10px 16px; font-size:14px; border-radius:10px}
+
+  /* ---------- Hero ---------- */
+  .hero{padding:64px 0 36px; position:relative; overflow:hidden}
+  .hero::before{
+    content:""; position:absolute; inset:0; z-index:-1;
+    background:
+      radial-gradient(900px 420px at 78% -10%, rgba(37,99,235,.16), transparent 60%),
+      radial-gradient(700px 380px at 10% 0%, rgba(56,189,248,.10), transparent 55%);
+  }
+  .hero .wrap{display:grid; grid-template-columns:1.08fr .92fr; gap:52px; align-items:center}
+  .tag{
+    display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600;
+    color:var(--blue-dark); background:var(--blue-soft); border:1px solid #dbe6ff;
+    padding:6px 12px; border-radius:999px; margin-bottom:20px;
+  }
+  .tag .dot{width:7px; height:7px; border-radius:50%; background:var(--blue)}
+  h1.title{font-size:clamp(44px,6vw,68px); line-height:1.02; margin:0 0 16px; letter-spacing:-1.5px; font-weight:800}
+  .tagline{font-size:clamp(16px,2vw,19px); color:var(--muted); margin:0 0 30px; max-width:33em}
+  .tagline b{color:var(--ink)}
+  .cta{display:flex; flex-wrap:wrap; gap:14px; margin-bottom:18px}
+  .meta{font-size:13.5px; color:var(--faint)}
+  .meta b{color:var(--ink); font-weight:600}
+  .meta a{color:var(--blue); font-weight:600}
+  .meta a:hover{text-decoration:underline}
+
+  /* 手机预览 */
+  .hero-phone{display:flex; justify-content:center; position:relative}
+  .phone{
+    width:min(320px,80vw); border-radius:38px; padding:12px; background:#0f172a;
+    box-shadow:0 40px 80px -34px rgba(15,23,42,.55), 0 0 0 1px rgba(15,23,42,.06);
+    transform:rotate(1.2deg);
+  }
+  .phone img{border-radius:28px; width:100%}
+
+  /* ---------- 徽标条 ---------- */
+  .badges{border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:#fff}
+  .badges .wrap{display:flex; flex-wrap:wrap; gap:14px 34px; justify-content:center; padding:20px 22px}
+  .badges span{display:inline-flex; align-items:center; gap:9px; font-size:14.5px; color:var(--muted); font-weight:550}
+  .badges span i{font-style:normal; font-size:17px}
+
+  /* ---------- 通用 section 标题 ---------- */
+  section.s{padding:72px 0}
+  .sec-head{text-align:center; max-width:640px; margin:0 auto 46px}
+  .sec-head h2{font-size:clamp(26px,3.4vw,36px); margin:0 0 12px; letter-spacing:-.6px; font-weight:800}
+  .sec-head p{margin:0; color:var(--muted); font-size:16px}
+
+  /* ---------- 功能卡片 ---------- */
+  .features{display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:18px}
+  .feature{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:26px 24px; box-shadow:var(--shadow); transition:transform .18s ease, box-shadow .18s ease;
+  }
+  .feature:hover{transform:translateY(-4px); box-shadow:0 22px 44px -26px rgba(15,23,42,.35)}
+  .feature .ic{
+    width:46px; height:46px; border-radius:13px; display:grid; place-items:center; font-size:23px;
+    background:var(--blue-soft); margin-bottom:16px;
+  }
+  .feature h3{margin:0 0 8px; font-size:17.5px; font-weight:700}
+  .feature p{margin:0; color:var(--muted); font-size:14.5px}
+
+  /* ---------- 截图 ---------- */
+  .shots-sec{background:#fff; border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+  .shots{display:grid; grid-template-columns:repeat(4,1fr); gap:20px}
+  .shot{text-align:center}
+  .shot .frame{
+    border-radius:22px; overflow:hidden; border:1px solid var(--line); background:#0f172a;
+    padding:6px; box-shadow:var(--shadow);
+  }
+  .shot img{border-radius:16px}
+  .shot .cap{margin-top:12px; font-size:14px; color:var(--muted); font-weight:550}
+
+  /* ---------- 下载 ---------- */
+  .dl-grid{display:grid; grid-template-columns:1fr 1fr; gap:22px}
+  .dl-card{
+    background:var(--card); border:1px solid var(--line); border-radius:22px; padding:30px;
+    box-shadow:var(--shadow); position:relative; overflow:hidden;
+  }
+  .dl-card::after{
+    content:""; position:absolute; right:-40px; top:-40px; width:140px; height:140px; border-radius:50%;
+    background:radial-gradient(circle,rgba(37,99,235,.10),transparent 70%);
+  }
+  .dl-card .os{display:flex; align-items:center; gap:12px; margin-bottom:6px}
+  .dl-card .os .ico{width:44px; height:44px; border-radius:12px; background:var(--blue-soft); display:grid; place-items:center; font-size:22px}
+  .dl-card h3{margin:0; font-size:21px}
+  .dl-card .req{color:var(--muted); font-size:13.5px; margin:0 0 20px}
+  .dl-card .row{display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px}
+  .sha{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace; font-size:11.5px;
+    color:var(--faint); background:#f8fafc; border:1px dashed var(--line); border-radius:9px;
+    padding:8px 10px; word-break:break-all; display:flex; gap:8px; align-items:flex-start;
+  }
+  .sha code{color:var(--muted)}
+  .sha button{
+    margin-left:auto; flex:none; border:1px solid var(--line); background:#fff; color:var(--muted);
+    border-radius:7px; padding:3px 8px; font-size:11px; cursor:pointer; font-family:inherit;
+  }
+  .sha button:hover{color:var(--blue); border-color:#c7d2fe}
+  .note{font-size:13px; color:var(--faint); margin-top:6px}
+  .note a{color:var(--blue); font-weight:600}
+
+  /* ---------- FAQ ---------- */
+  .faq{max-width:760px; margin:0 auto; display:grid; gap:12px}
+  details{background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px 20px}
+  details[open]{box-shadow:var(--shadow)}
+  summary{cursor:pointer; font-weight:650; font-size:15.5px; list-style:none; display:flex; justify-content:space-between; gap:12px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"＋"; color:var(--faint); font-weight:400}
+  details[open] summary::after{content:"－"}
+  details p{margin:10px 0 0; color:var(--muted); font-size:14.5px}
+
+  /* ---------- Footer ---------- */
+  footer{border-top:1px solid var(--line); background:#fff; padding:44px 0 40px}
+  footer .wrap{display:flex; flex-wrap:wrap; align-items:center; gap:16px; justify-content:space-between}
+  footer .brand{font-size:15px}
+  footer .brand img{width:26px; height:26px}
+  footer .links{display:flex; flex-wrap:wrap; gap:20px; color:var(--muted); font-size:14px}
+  footer .links a:hover{color:var(--blue)}
+  footer .copy{width:100%; color:var(--faint); font-size:12.5px; margin-top:8px}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:900px){
+    .hero .wrap{grid-template-columns:1fr; gap:40px; text-align:center}
+    .hero .cta{justify-content:center}
+    .tagline{margin-left:auto; margin-right:auto}
+    .hero-phone{order:-1}
+    .phone{transform:none; width:min(280px,72vw)}
+    .shots{grid-template-columns:repeat(2,1fr)}
+    .dl-grid{grid-template-columns:1fr}
+    .nav a.link{display:none}
+  }
+  @media (max-width:520px){
+    .shots{grid-template-columns:1fr 1fr; gap:12px}
+    .cta .btn{width:100%}
+    section.s{padding:52px 0}
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/icon.png" alt="easywords 图标">easywords</a>
+    <span class="spacer"></span>
+    <a class="link" href="#features">功能</a>
+    <a class="link" href="#shots">截图</a>
+    <a class="link" href="#download">下载</a>
+    <a class="ghost-btn" href="https://github.com/2118505078xyh1/easywords" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-text">
+        <div class="tag"><span class="dot"></span>完全离线 · 开源免费 · GPL-3.0</div>
+        <h1 class="title">easywords</h1>
+        <p class="tagline">专注记忆本身的背单词 App。<b>七本词书</b>、每个词都带<b>真实例句</b>，用 FSRS 间隔重复安排复习。不联网也能用，数据只存在你自己设备上。</p>
+        <div class="cta">
+          <a class="btn primary" data-dl="android" href="#" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.6 20.4a1.5 1.5 0 0 1-.6-1.2V4.8a1.5 1.5 0 0 1 .6-1.2l9.3 8.4-9.3 8.4Zm10.7-7.5 2.7 2.4-9.9 5.7 7.2-8.1Zm0-1.8L7.1 3l9.9 5.7-2.7 2.4Zm1.6 1.4 3.1-1.8c.7-.4.7-1.4 0-1.8l-3.1-1.8-3 2.7 3 2.7Z"/></svg>
+            下载 Android 版
+          </a>
+          <a class="btn" data-dl="windows" href="#" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.3 4v7.4H3V5.1Zm0 13.8 7.3 1V12.7H3v6.2Zm8.2 1.1L21 21.6V12.7h-9.8v7.3ZM11.2 4 21 2.4v9H11.2V4Z"/></svg>
+            下载 Windows 版
+          </a>
+        </div>
+        <p class="meta">最新版本 <b id="ver">读取中…</b> · <a data-dl="android-mirror" href="#">打不开？用国内镜像</a></p>
+      </div>
+      <div class="hero-phone">
+        <div class="phone"><img src="img/review.png" alt="easywords 背单词界面"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 徽标条 -->
+  <div class="badges">
+    <div class="wrap">
+      <span><i>📴</i>完全离线可用</span>
+      <span><i>📚</i>七本词书</span>
+      <span><i>🗣️</i>音标 + 发音</span>
+      <span><i>🔁</i>FSRS 间隔重复</span>
+      <span><i>📈</i>学习统计</span>
+      <span><i>🆓</i>开源 GPL-3.0</span>
+    </div>
+  </div>
+
+  <!-- 功能 -->
+  <section class="s" id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>该有的都有，不该打扰的都没有</h2>
+        <p>没有广告、没有账号、没有联网要求。打开就能背。</p>
+      </div>
+      <div class="features">
+        <div class="feature"><div class="ic">📴</div><h3>完全离线</h3><p>词库与例句全部内置，断网也能正常背词；学习进度只保存在本机。</p></div>
+        <div class="feature"><div class="ic">🔁</div><h3>FSRS 间隔重复</h3><p>按记忆曲线自动安排复习节奏，答对记 Good、答错记 Again，不用手动调难度。</p></div>
+        <div class="feature"><div class="ic">📚</div><h3>七本词书</h3><p>四级、六级、考研、新概念词汇 1–4、专八等，覆盖常见备考场景。</p></div>
+        <div class="feature"><div class="ic">💬</div><h3>每个词都有例句</h3><p>约三条带中文翻译的例句，在语境里记词义，而不是死记硬背。</p></div>
+        <div class="feature"><div class="ic">🗣️</div><h3>音标与发音</h3><p>显示 IPA 音标，点击即可朗读，换题还能自动发音（可关闭）。</p></div>
+        <div class="feature"><div class="ic">🧩</div><h3>词形 · 近反义 · 近音词</h3><p>一起展示词形变化、近义词与反义词、发音相近的词，帮助辨析。</p></div>
+        <div class="feature"><div class="ic">📝</div><h3>刷题与错题本</h3><p>四选一判分并给出解析，答错自动归集，可一键重刷错题。</p></div>
+        <div class="feature"><div class="ic">📅</div><h3>统计日历</h3><p>今日复习/新学、连续天数、复习热力图，还能看每本书每轮正确率。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 截图 -->
+  <section class="s shots-sec" id="shots">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>界面预览</h2>
+        <p>简洁的原生风格，专注在单词本身。</p>
+      </div>
+      <div class="shots">
+        <div class="shot"><div class="frame"><img src="img/review.png" alt="背单词"></div><div class="cap">背单词</div></div>
+        <div class="shot"><div class="frame"><img src="img/books.png" alt="选择词书"></div><div class="cap">选择词书</div></div>
+        <div class="shot"><div class="frame"><img src="img/stats.png" alt="统计"></div><div class="cap">统计日历</div></div>
+        <div class="shot"><div class="frame"><img src="img/lookup.png" alt="查词"></div><div class="cap">查词</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 下载 -->
+  <section class="s" id="download">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>下载安装</h2>
+        <p>选择你的设备。安装包来自 GitHub Release，国内网络可用镜像加速。</p>
+      </div>
+      <div class="dl-grid">
+        <div class="dl-card">
+          <div class="os"><div class="ico">🤖</div><h3>Android</h3></div>
+          <p class="req">适用于 Android 8.0+ 的 arm64 手机 · APK 格式</p>
+          <div class="row">
+            <a class="btn primary small" data-dl="android" href="#" target="_blank" rel="noopener">下载 APK</a>
+            <a class="btn small" data-dl="android-mirror" href="#">国内镜像</a>
+          </div>
+          <div class="sha"><code id="sha-android">正在读取 SHA-256…</code><button type="button" data-copy="sha-android">复制</button></div>
+          <p class="note">首次安装需在系统设置里允许「安装未知来源应用」。</p>
+        </div>
+        <div class="dl-card">
+          <div class="os"><div class="ico">🪟</div><h3>Windows</h3></div>
+          <p class="req">适用于 Windows 10 / 11（64 位）· 安装包</p>
+          <div class="row">
+            <a class="btn primary small" data-dl="windows" href="#" target="_blank" rel="noopener">下载安装包</a>
+            <a class="btn small" data-dl="windows-mirror" href="#">国内镜像</a>
+          </div>
+          <div class="sha"><code id="sha-windows">安装包由 GitHub Release 提供，含校验文件</code></div>
+          <p class="note">首次运行 SmartScreen 可能提示，选择「更多信息 → 仍要运行」即可。</p>
+        </div>
+      </div>
+      <p class="note" style="text-align:center;margin-top:22px">
+        想看历史版本？前往 <a href="https://github.com/2118505078xyh1/easywords/releases" target="_blank" rel="noopener">所有 Release</a> ·
+        源码在 <a href="https://github.com/2118505078xyh1/easywords" target="_blank" rel="noopener">GitHub</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="s" style="padding-top:8px">
+    <div class="wrap">
+      <div class="sec-head"><h2>常见问题</h2></div>
+      <div class="faq">
+        <details><summary>需要在手机上先装什么吗？</summary><p>不需要。直接下载 APK 安装即可，所有词库与例句都已内置，安装后可完全离线使用。</p></details>
+        <details><summary>换手机或重装会丢进度吗？</summary><p>学习进度保存在设备本地。覆盖升级（不卸载）会保留进度；卸载后数据会被清除。建议用系统自带的备份功能定期备份。</p></details>
+        <details><summary>国内下载很慢怎么办？</summary><p>每个下载按钮旁都有「国内镜像」，走 ghproxy 加速；仍不行可以去 GitHub Release 页面选择其他下载。</p></details>
+        <details><summary>是免费的吗？可以自己改吗？</summary><p>免费且开源，采用 GPL-3.0 协议：你可以自由使用、修改和分发，分发修改后的版本时同样以 GPL-3.0 开源。</p></details>
+        <details><summary>支持 iPhone / macOS 吗？</summary><p>目前主要提供 Android 与 Windows 版本。项目基于 NSGo，同一套代码理论上也可构建到其他平台，后续视情况提供。</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/icon.png" alt="easywords">easywords</a>
+    <div class="links">
+      <a href="https://github.com/2118505078xyh1/easywords" target="_blank" rel="noopener">源码</a>
+      <a href="https://github.com/2118505078xyh1/easywords/releases" target="_blank" rel="noopener">发布记录</a>
+      <a href="https://github.com/2118505078xyh1/easywords/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 许可证</a>
+    </div>
+    <div class="copy">© <span id="year"></span> easywords · 以 GNU General Public License v3.0 发布</div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var REPO = "2118505078xyh1/easywords";
+  var MIRROR = "https://ghproxy.net/";
+
+  // 兜底数据（当 GitHub API 不可用时使用）
+  var FALLBACK = {
+    version: "0.0.09",
+    android: { name: "easywords-0.0.09-android-arm64.apk", size: 12572231, sha: "1a892115200bba024efbb4f975dcfffc9c197e63f7b45ca0be3cfca00a41bfbfd" },
+    windows: { name: "easywords-0.0.09-windows-x64-setup.exe", size: 16974219 }
+  };
+
+  function downloadURL(name){ return "https://github.com/" + REPO + "/releases/latest/download/" + encodeURIComponent(name); }
+
+  function setAll(sel, fn){
+    document.querySelectorAll('[data-dl="' + sel + '"]').forEach(fn);
+  }
+
+  function wire(platform, url, mirrorUrl){
+    setAll(platform, function(a){ a.href = url; });
+    setAll(platform + "-mirror", function(a){ a.href = mirrorUrl || (MIRROR + url); });
+  }
+
+  function setText(id, txt){ var el = document.getElementById(id); if(el) el.textContent = txt; }
+
+  function fmtSize(bytes){
+    if(!bytes) return "";
+    var mb = bytes / 1048576;
+    return (mb >= 1024 ? (mb/1024).toFixed(2) + " GB" : mb.toFixed(1) + " MB");
+  }
+
+  function render(data){
+    setText("ver", data.version);
+    wire("android", data.android.url, data.android.mirror);
+    wire("windows", data.windows.url, data.windows.mirror);
+    if(data.android.sha){
+      setText("sha-android", data.android.sha);
+    }
+  }
+
+  function applyFallback(){
+    render({
+      version: FALLBACK.version,
+      android: { url: downloadURL(FALLBACK.android.name), mirror: MIRROR + downloadURL(FALLBACK.android.name), sha: FALLBACK.android.sha, size: FALLBACK.android.size },
+      windows: { url: downloadURL(FALLBACK.windows.name), mirror: MIRROR + downloadURL(FALLBACK.windows.name), size: FALLBACK.windows.size }
+    });
+  }
+
+  async function load(){
+    try{
+      var res = await fetch("https://api.github.com/repos/" + REPO + "/releases/latest", {
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if(!res.ok) throw new Error("HTTP " + res.status);
+      var rel = await res.json();
+      var assets = rel.assets || [];
+      var apk = assets.find(function(a){ return /android.*\.apk$/i.test(a.name); });
+      var exe = assets.find(function(a){ return /windows.*setup\.exe$/i.test(a.name); });
+      var ver = (rel.tag_name || "").replace(/^v/, "");
+      if(!apk || !exe) throw new Error("assets not found");
+
+      var sha = "";
+      if(apk.digest && /^sha256:/i.test(apk.digest)) sha = apk.digest.split(":")[1];
+
+      render({
+        version: ver || FALLBACK.version,
+        android: { url: apk.browser_download_url, mirror: MIRROR + apk.browser_download_url, sha: sha, size: apk.size },
+        windows: { url: exe.browser_download_url, mirror: MIRROR + exe.browser_download_url, size: exe.size }
+      });
+    }catch(e){
+      applyFallback();
+    }
+  }
+
+  // 复制 SHA-256
+  document.querySelectorAll('[data-copy]').forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var id = btn.getAttribute("data-copy");
+      var el = document.getElementById(id);
+      var text = el ? el.textContent.trim() : "";
+      if(!text) return;
+      navigator.clipboard && navigator.clipboard.writeText(text).then(function(){
+        var old = btn.textContent; btn.textContent = "已复制"; setTimeout(function(){ btn.textContent = old; }, 1200);
+      }).catch(function(){});
+    });
+  });
+
+  setText("year", new Date().getFullYear());
+  applyFallback();   // 先显示兜底，保证按钮立刻可用
+  load();            // 再用最新 Release 数据覆盖
+})();
+</script>
+</body>
+</html>
