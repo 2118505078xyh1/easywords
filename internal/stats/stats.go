@@ -18,8 +18,9 @@ func dayStart(t time.Time) time.Time {
 }
 
 // Today 返回 now 当天（本地自然日）的复习次数、新学数量与错误次数。
-// 评分为 Again 记为错误，其余评分记为正确。
-func Today(logs []domain.ReviewLog, now time.Time) (reviews, newLearned, wrong int) {
+// 复习不含新学：新学 = 评分前还是新卡的记录，复习 = 其余记录，两者互不
+// 重叠，相加等于当天答题总数。评分为 Again 记为错误。
+func Today(logs []domain.ReviewLog, now time.Time) (reviewed, newLearned, wrong int) {
 	start := dayStart(now)
 	end := start.AddDate(0, 0, 1)
 	for _, l := range logs {
@@ -27,15 +28,16 @@ func Today(logs []domain.ReviewLog, now time.Time) (reviews, newLearned, wrong i
 		if local.Before(start) || !local.Before(end) {
 			continue
 		}
-		reviews++
 		if l.NewCard {
 			newLearned++
+		} else {
+			reviewed++
 		}
 		if l.Rating == domain.Again {
 			wrong++
 		}
 	}
-	return reviews, newLearned, wrong
+	return reviewed, newLearned, wrong
 }
 
 // Streak 返回以"今天或昨天"结尾的连续学习天数。

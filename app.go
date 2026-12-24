@@ -342,31 +342,66 @@ func cardKey(deckID, front string) string {
 
 // cardView 是"当前该学哪张卡 + 今日进度"的派生视图。
 type cardView struct {
-	exists       bool
-	done         bool
-	mode         domain.Mode
-	cardID       string
-	front        string
-	back         string
-	meaning      string
-	explain      string
-	examples     []dictionary.Example
-	forms        []string
-	synonyms     []string
-	antonyms     []string
-	similar      []string
-	ipa          string
-	options      []string
-	answer       int
-	remaining    int
-	due          int
-	deckName     string
-	todayReviews int
-	todayNew     int
-	streak       int
+	exists   bool
+	done     bool
+	mode     domain.Mode
+	cardID   string
+	front    string
+	back     string
+	meaning  string
+	explain  string
+	examples []dictionary.Example
+	forms    []string
+	synonyms []string
+	antonyms []string
+	similar  []string
+	ipa      string
+	options  []string
+	answer   int
+	// 顶部进度：今天还剩多少（计划剩余与剩余卡数取小）。
+	newRemaining    int
+	reviewRemaining int
+	newPlan         int
+	reviewPlan      int
+	remaining       int // 错题本模式下的剩余错题数
+	deckName        string
+	streak          int
+	wrongMode       bool
 }
 
 func (v cardView) correct(chosen int) bool { return v.answer >= 0 && chosen == v.answer }
+
+// planRemaining 返回今天计划里还剩多少：计划为 0 表示不限，按可用卡数；
+// 否则取“计划剩余”与“可用卡数”的较小值。
+func planRemaining(plan, done, available int) int {
+	if plan <= 0 {
+		return available
+	}
+	left := plan - done
+	if left < 0 {
+		left = 0
+	}
+	if available > left {
+		available = left
+	}
+	return available
+}
+
+// planProgress 把剩余/计划格式化成 "60/200"；计划为 0（不限）时显示 "60/不限"。
+func planProgress(remaining, plan int) string {
+	if plan <= 0 {
+		return fmt.Sprintf("%d/不限", remaining)
+	}
+	return fmt.Sprintf("%d/%d", remaining, plan)
+}
+
+// planDone 把已完成/计划格式化成 "140/200"；计划为 0（不限）时显示 "140/不限"。
+func planDone(done, plan int) string {
+	if plan <= 0 {
+		return fmt.Sprintf("%d/不限", done)
+	}
+	return fmt.Sprintf("%d/%d", done, plan)
+}
 
 func Root(cx *core.Scope) core.Node {
 	ui.SetAdapt(cx, ui.Adapt{Touch: ui.TouchAuto, Compact: ui.CompactAuto})
@@ -394,9 +429,13 @@ func Root(cx *core.Scope) core.Node {
 	params := srs.Default()
 	colors := ui.ColorsOf(cx)
 
-	limitsOf := func(d AppData) session.Limits {
+	limitsOf := func(d AppData, now time.Time) session.Limits {
 		s := d.Settings.Normalized()
-		return session.Limits{NewPerDay: s.DailyNew, ReviewPerDay: s.DailyReview}
+		reviewed, newLearned, _ := stats.Today(d.Logs, now)
+		return session.Limits{
+			NewPerDay: s.DailyNew, ReviewPerDay: s.DailyReview,
+			NewDone: newLearned, ReviewDone: reviewed,
+		}
 	}
 
 	// wordPool 是当前卡组里的单词卡，作为四选一干扰项的候选池。
@@ -431,17 +470,26 @@ func Root(cx *core.Scope) core.Node {
 		now := time.Now()
 		wrong := wrongOnly.Get()
 		cards := visibleCards(data, wrong)
+		s := data.Settings.Normalized()
+		reviewed, newLearned, _ := stats.Today(data.Logs, now)
 		// 错题本要立即复习，不受到期时间与新卡上限约束。
 		queue := cards
 		if !wrong {
-			queue = session.BuildQueue(cards, data.States, now, limitsOf(data))
+			queue = session.BuildQueue(cards, data.States, now, limitsOf(data, now))
 		}
-		reviews, newLearned, _ := stats.Today(data.Logs, now)
 		name := deckName(data, data.ActiveDeck)
 		if wrong {
 			name = "错题本"
 		}
-		v := cardView{deckName: name, todayReviews: reviews, todayNew: newLearned, streak: stats.Streak(data.Logs, now)}
+		v := cardView{deckName: name, streak: stats.Streak(data.Logs, now), wrongMode: wrong}
+		if wrong {
+			v.remaining = len(queue)
+		} else {
+			v.newPlan = s.DailyNew
+			v.reviewPlan = s.DailyReview
+			v.newRemaining = planRemaining(s.DailyNew, newLearned, session.FreshCount(cards, data.States))
+			v.reviewRemaining = planRemaining(s.DailyReview, reviewed, session.DueCount(cards, data.States, now))
+		}
 		if len(queue) == 0 {
 			v.done = true
 			return v
@@ -471,10 +519,8 @@ func Root(cx *core.Scope) core.Node {
 			v.similar = dictionary.SimilarOf(c.Front)
 		}
 		v.remaining = len(queue)
-		v.due = session.DueCount(cards, data.States, now)
 		return v
 	}, nil)
-
 	// 自动发音：题目变化时朗读单词（仅单词卡、开关打开）。
 	// Watch 只在值真正变化时回调，因此重绘不会重复朗读。
 	core.Watch(cx, func() string {
@@ -495,7 +541,7 @@ func Root(cx *core.Scope) core.Node {
 		wrong := wrongOnly.Get()
 		queue := visibleCards(data, wrong)
 		if !wrong {
-			queue = session.BuildQueue(queue, data.States, now, limitsOf(data))
+			queue = session.BuildQueue(queue, data.States, now, limitsOf(data, now))
 		}
 		if len(queue) == 0 {
 			return
@@ -719,7 +765,7 @@ func Root(cx *core.Scope) core.Node {
 					Then: func(*core.Scope) core.Node {
 						return core.View{Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
 							deckChip(cx, deckName(store.Get(), store.Get().ActiveDeck), "deck-current", func() bool { return true }, func() {}),
-							ui.Button{Text: "换词书", Variant: ui.ButtonGhost, TestID: "nav-books", OnPress: func() { goScreen("books") }},
+							ui.Button{Text: "换书", Variant: ui.ButtonGhost, TestID: "nav-books", OnPress: func() { goScreen("books") }},
 							spacer(),
 							ui.Button{Text: "统计", Variant: ui.ButtonGhost, TestID: "nav-stats", OnPress: func() { goScreen("stats") }},
 							ui.Button{Text: "设置", Variant: ui.ButtonGhost, TestID: "nav-settings", OnPress: func() { goScreen("settings") }},
@@ -793,7 +839,12 @@ func deckChip(cx *core.Scope, label, testID string, active func() bool, onPress 
 		Selected: active,
 		OnPress:  func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
-			s := core.Style{CornerRadius: 10, BorderWidth: 1, Padding: core.Symmetric(4, 12)}
+			// 词书名字可能很长：让 chip 可收缩、文字单行省略，避免把右侧的
+			// 统计/设置挤出屏幕。
+			s := core.Style{
+				CornerRadius: 10, BorderWidth: 1, Padding: core.Symmetric(4, 12),
+				MinWidth: core.Pt(0), FlexShrink: core.Shrink(1),
+			}
 			if active() {
 				s.Background = colors.Accent()
 				s.BorderColor = colors.Accent()
@@ -804,7 +855,7 @@ func deckChip(cx *core.Scope, label, testID string, active func() bool, onPress 
 			return s
 		},
 		Children: []core.Node{core.Text{
-			Content: label, Style: core.Style{FontSize: 12}, TestID: testID + "-label",
+			Content: label, MaxLines: 1, Style: core.Style{FontSize: 12}, TestID: testID + "-label",
 			StyleFunc: func() core.Style {
 				if active() {
 					return core.Style{Color: colors.OnAccent()}
@@ -819,8 +870,21 @@ func deckChip(cx *core.Scope, label, testID string, active func() bool, onPress 
 func reviewView(cx *core.Scope, current *core.Memo[cardView], chosen *core.Signal[int], detailTab *core.Signal[string], rate func(domain.Rating)) core.Node {
 	return core.View{Style: core.Style{FlexGrow: 1, Gap: 16, Direction: core.Column}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
-			chip(cx, "chip-remaining", func() string { return fmt.Sprintf("剩余 %d", current.Get().remaining) }),
-			chip(cx, "chip-today", func() string { return fmt.Sprintf("今日 %d", current.Get().todayReviews) }),
+			core.Show{When: func() bool { return current.Get().wrongMode }, Then: func(*core.Scope) core.Node {
+				return chip(cx, "chip-wrong-remaining", func() string { return fmt.Sprintf("错题剩余 %d", current.Get().remaining) })
+			}},
+			core.Show{When: func() bool { return !current.Get().wrongMode }, Then: func(*core.Scope) core.Node {
+				return chip(cx, "chip-new-remaining", func() string {
+					v := current.Get()
+					return fmt.Sprintf("新词剩余 %s", planProgress(v.newRemaining, v.newPlan))
+				})
+			}},
+			core.Show{When: func() bool { return !current.Get().wrongMode }, Then: func(*core.Scope) core.Node {
+				return chip(cx, "chip-review-remaining", func() string {
+					v := current.Get()
+					return fmt.Sprintf("复习剩余 %s", planProgress(v.reviewRemaining, v.reviewPlan))
+				})
+			}},
 			chip(cx, "chip-streak", func() string { return fmt.Sprintf("连续 %d 天", current.Get().streak) }),
 		}},
 		core.Show{
@@ -1309,6 +1373,11 @@ func statsPage(cx *core.Scope, store *core.Persisted[AppData], selectedDay *core
 				statCard(cx, "今日错误", "stat-wrong", func() string { _, _, w, _ := todayStats(); return fmt.Sprintf("%d", w) }),
 				statCard(cx, "连续天数", "stat-streak", func() string { _, _, _, s := todayStats(); return fmt.Sprintf("%d", s) }),
 			}},
+			core.Text{ContentFunc: func() string {
+				r, n, _, _ := todayStats()
+				s := store.Get().Settings.Normalized()
+				return fmt.Sprintf("今日计划：新词 %s · 复习 %s", planDone(n, s.DailyNew), planDone(r, s.DailyReview))
+			}, Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Muted), TestID: "today-plan"},
 			core.Text{ContentFunc: detail, Style: core.Style{FontSize: 13}, StyleFunc: ui.Colored(colors.Muted), TestID: "day-detail"},
 			core.Scroll{HideIndicator: true, TestID: "stats-scroll", Style: core.Style{FlexGrow: 1}, Children: []core.Node{
 				core.View{Style: core.Style{Gap: 18}, Children: monthNodes()},
@@ -1553,7 +1622,7 @@ func settingsView(cx *core.Scope, store *core.Persisted[AppData], newLimit, revi
 	colors := ui.ColorsOf(cx)
 	return pageFrame(cx, "设置", func() []core.Node {
 		return []core.Node{
-			inputRow(cx, "新词", "new-input", newLimit),
+			inputRow(cx, "每日新词上限", "new-input", newLimit),
 			inputRow(cx, "每日复习上限", "review-input", reviewLimit),
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
 				ui.Button{Text: "保存", Variant: ui.ButtonPrimary, TestID: "settings-save", OnPress: save},
@@ -1917,7 +1986,7 @@ func doneView(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.Text{Content: "🎉 今日完成", Style: core.Style{FontSize: 24, FontWeight: core.FontWeightBold}, StyleFunc: ui.Colored(colors.Text), TestID: "done"},
-			core.Text{Content: "到期的卡都复习完了，明天再来。", Style: core.Style{FontSize: 14}, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: "今天的学习计划完成了，明天再来。", Style: core.Style{FontSize: 14}, StyleFunc: ui.Colored(colors.Muted)},
 		}}
 }
 

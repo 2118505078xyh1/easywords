@@ -11,10 +11,13 @@ import (
 	"example.com/easywords/internal/domain"
 )
 
-// Limits 是每日上限。0 表示不限制，负值按 0 处理。
+// Limits 是每日上限与今日已完成的数量。上限为 0 表示不限制；
+// Done 字段让“每日上限”按天扣减（今日已学/已复习的不再重复给）。
 type Limits struct {
 	NewPerDay    int
 	ReviewPerDay int
+	NewDone      int
+	ReviewDone   int
 }
 
 func capLimit(n int) int {
@@ -50,17 +53,41 @@ func BuildQueue(cards []domain.Card, states map[string]domain.ReviewState, now t
 		return states[due[i].ID].DueAt.Before(states[due[j].ID].DueAt)
 	})
 
-	if lim := capLimit(limits.ReviewPerDay); lim > 0 && len(due) > lim {
-		due = due[:lim]
+	if lim := capLimit(limits.ReviewPerDay); lim > 0 {
+		rem := lim - limits.ReviewDone
+		if rem < 0 {
+			rem = 0
+		}
+		if len(due) > rem {
+			due = due[:rem]
+		}
 	}
-	if lim := capLimit(limits.NewPerDay); lim > 0 && len(fresh) > lim {
-		fresh = fresh[:lim]
+	if lim := capLimit(limits.NewPerDay); lim > 0 {
+		rem := lim - limits.NewDone
+		if rem < 0 {
+			rem = 0
+		}
+		if len(fresh) > rem {
+			fresh = fresh[:rem]
+		}
 	}
 
 	out := make([]domain.Card, 0, len(due)+len(fresh))
 	out = append(out, due...)
 	out = append(out, fresh...)
 	return out
+}
+
+// FreshCount 统计尚未学过的新卡数量（从未出现在 states 或状态为 new）。
+func FreshCount(cards []domain.Card, states map[string]domain.ReviewState) int {
+	n := 0
+	for _, card := range cards {
+		st, ok := states[card.ID]
+		if !ok || st.IsNew() {
+			n++
+		}
+	}
+	return n
 }
 
 // DueCount 统计此刻到期的复习卡数量，用于状态行展示。

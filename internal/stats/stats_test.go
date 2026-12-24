@@ -19,8 +19,8 @@ func TestTodayCountsLocalDay(t *testing.T) {
 		logAt(time.Date(2026, 3, 9, 23, 0, 0, 0, time.UTC), true), // 昨天
 	}
 	reviews, newLearned, wrong := Today(logs, now)
-	if reviews != 2 {
-		t.Fatalf("reviews = %d, want 2", reviews)
+	if reviews != 1 {
+		t.Fatalf("reviews = %d, want 1 (新学不计入复习)", reviews)
 	}
 	if newLearned != 1 {
 		t.Fatalf("newLearned = %d, want 1", newLearned)
@@ -127,8 +127,8 @@ func TestTodayAndDailyCountsErrors(t *testing.T) {
 		{CardID: "b", RatedAt: now, Rating: domain.Good},
 		{CardID: "c", RatedAt: now, Rating: domain.Again},
 	}
-	if r, n, w := Today(logs, now); r != 3 || n != 1 || w != 2 {
-		t.Fatalf("Today = %d/%d/%d, want 3/1/2", r, n, w)
+	if r, n, w := Today(logs, now); r != 2 || n != 1 || w != 2 {
+		t.Fatalf("Today = %d/%d/%d, want 2/1/2", r, n, w)
 	}
 	days := DailyCounts(logs, now, 1)
 	if len(days) != 1 || days[0].Reviews != 3 || days[0].New != 1 || days[0].Wrong != 2 {

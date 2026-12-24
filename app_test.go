@@ -160,21 +160,24 @@ func TestWrongClearedAfterCorrect(t *testing.T) {
 	t.Fatalf("wrong notebook not cleared")
 }
 
-// 今日进度 chip 在答题后递增。
+// 顶部进度：新词剩余在答完一张新词后递减。
 func TestProgressChipUpdates(t *testing.T) {
 	app := nsgotest.Start(t, Root)
+	if got := app.Find("id:chip-new-remaining").Text; got != "新词剩余 200/200" {
+		t.Fatalf("initial new chip = %q, want 新词剩余 200/200", got)
+	}
 	ans := answerForCurrent(t, app)
 	app.Press(fmt.Sprintf("id:option-%d", ans))
 	app.WaitFor("id:result", time.Second)
 	app.Press("id:next")
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if strings.Contains(app.Find("id:chip-today").Text, "1") {
+		if strings.Contains(app.Find("id:chip-new-remaining").Text, "199/200") {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("today chip = %q, want 1", app.Find("id:chip-today").Text)
+	t.Fatalf("new chip = %q, want 199/200", app.Find("id:chip-new-remaining").Text)
 }
 
 // 切换词书：当前词书标签变化并持久化。
@@ -1181,4 +1184,30 @@ func TestLookupShowsExamTags(t *testing.T) {
 	if !found {
 		t.Fatalf("excuse missing from new concept book: %+v", ms)
 	}
+}
+
+// 顶部栏：词书名很长时，右侧的换书/统计/设置仍要完整留在屏幕内。
+func TestReviewTopBarFitsLongDeckName(t *testing.T) {
+	seed := seedData()
+	seed.ActiveDeck = "nce"
+	app := nsgotest.Start(t, Root, nsgotest.Storage(map[string]string{storageKey: mustJSON(t, seed)}), nsgotest.Size(390, 780))
+	for _, id := range []string{"deck-current", "nav-books", "nav-stats", "nav-settings"} {
+		b := app.Find("id:" + id).Bounds()
+		right := b.Origin.X + b.Size.Width
+		if right > 390 {
+			t.Errorf("%s right=%.1f exceeds screen width 390", id, right)
+		}
+	}
+}
+
+// 每日新词上限按天生效：学满后不再给新词。
+func TestDailyNewLimitEnforced(t *testing.T) {
+	seed := seedData()
+	seed.Settings = domain.Settings{DailyNew: 1, DailyReview: 200}
+	app := nsgotest.Start(t, Root, nsgotest.Storage(map[string]string{storageKey: mustJSON(t, seed)}))
+	ans := answerForCurrent(t, app)
+	app.Press(fmt.Sprintf("id:option-%d", ans))
+	app.WaitFor("id:result", time.Second)
+	app.Press("id:next")
+	app.WaitFor("id:done", time.Second)
 }

@@ -108,3 +108,35 @@ func ids(cards []domain.Card) []string {
 	}
 	return out
 }
+
+// 今日已完成的量会从每日上限里扣掉，每日上限按天生效。
+func TestDoneCountsSubtractFromLimits(t *testing.T) {
+	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	cards := []domain.Card{card("a"), card("b"), card("c"), card("d")}
+	states := map[string]domain.ReviewState{
+		"a": dueState("a", now.Add(-time.Hour)),
+		"b": dueState("b", now.Add(-2*time.Hour)),
+	}
+	// 今日已学新词 1 张、已复习 1 张 → 各只剩 1 个名额：b（最早到期）+ c（第一张新卡）。
+	q := BuildQueue(cards, states, now, Limits{NewPerDay: 2, ReviewPerDay: 2, NewDone: 1, ReviewDone: 1})
+	if got := ids(q); len(got) != 2 || got[0] != "b" || got[1] != "c" {
+		t.Fatalf("queue = %v, want [b c]", got)
+	}
+	// 已超额时不再安排。
+	q = BuildQueue(cards, states, now, Limits{NewPerDay: 1, ReviewPerDay: 1, NewDone: 5, ReviewDone: 5})
+	if len(q) != 0 {
+		t.Fatalf("queue = %v, want empty", ids(q))
+	}
+}
+
+func TestFreshCount(t *testing.T) {
+	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	cards := []domain.Card{card("a"), card("b"), card("c")}
+	states := map[string]domain.ReviewState{
+		"a": dueState("a", now.Add(-time.Hour)),
+		"c": {CardID: "c", State: domain.StateNew},
+	}
+	if got := FreshCount(cards, states); got != 2 {
+		t.Fatalf("fresh = %d, want 2 (b missing + c new)", got)
+	}
+}
