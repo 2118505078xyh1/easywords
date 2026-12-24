@@ -5395,6 +5395,31 @@ var formsIndex = map[string][]string{
 }
 
 // FormsOf 返回与 word 相关的词形变化（复数、过去式、派生词等），没有时返回 nil。
+//
+// 结果都会经过 plausibleForm 过滤：只保留真实派生，避免旧数据里“按子串误抓”
+// 的污染（例如 it → emit/exit/unit、ad → dead/read）。一两个字母的短词直接
+// 不显示词形变化，因为这类数据天然不可靠。
 func FormsOf(word string) []string {
-	return formsIndex[strings.ToLower(strings.TrimSpace(word))]
+	key := strings.ToLower(strings.TrimSpace(word))
+	raw := formsIndex[key]
+	if len(raw) == 0 {
+		return nil
+	}
+	if len([]rune(key)) <= 2 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, f := range raw {
+		fl := strings.ToLower(strings.TrimSpace(f))
+		if seen[fl] || !plausibleForm(key, f) {
+			continue
+		}
+		seen[fl] = true
+		out = append(out, f)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
