@@ -134,5 +134,9 @@ func Lookup(q string, max int) []Match {
 			}
 		}
 	}
+	// 补充词条（如大写缩写 IT）只用于英文查询。
+	if !cjk {
+		out = append(out, suppMatches(lower)...)
+	}
 	return out
 }

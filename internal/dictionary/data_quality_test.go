@@ -119,3 +119,24 @@ func TestProperNounsCapitalized(t *testing.T) {
 		}
 	}
 }
+
+// 大写 IT 应作为独立的“信息技术”缩写词条可查，同时小写 it 仍是代词。
+func TestITAbbreviationLookup(t *testing.T) {
+	hasAbbr := false
+	for _, m := range Lookup("IT", 8) {
+		if m.Word == "IT" && strings.Contains(m.Meaning, "信息技术") {
+			hasAbbr = true
+			if len(m.Examples) < 3 {
+				t.Errorf("IT 应至少有 3 条例句，got %d", len(m.Examples))
+			}
+		}
+	}
+	if !hasAbbr {
+		t.Fatal("查词 IT 未返回“信息技术”缩写词条")
+	}
+	for _, m := range Lookup("it", 8) {
+		if m.Word == "it" && strings.Contains(m.Meaning, "信息技术") {
+			t.Errorf("小写 it 不应带信息技术释义: %+v", m)
+		}
+	}
+}
