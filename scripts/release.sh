@@ -4,12 +4,13 @@
 # 用法：
 #   bash scripts/release.sh             # 版本号末位 +1，构建并发布到 GitHub Release
 #   bash scripts/release.sh --dry-run   # 只预演，不改版本、不构建、不发布
-#   bash scripts/release.sh --no-release # 构建并拷到桌面，但不发 Release
+#   bash scripts/release.sh --no-release # 只构建，不发 Release
 #
 # 依赖：go（含 go tool nsgo）、gh（已登录，具备 repo 权限）
 # 密钥：keys/keystore-password.txt、keys/updates-secret.txt（均不入库）
 #
 # 版本规则：形如 0.0.09，最后一段固定两位，每次发版 +1（0.0.09 → 0.0.10）。
+# 构建产物留在 dist/releases/，不放桌面；安装包只从 GitHub Release 下载。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -72,23 +73,7 @@ EXE="dist/releases/easywords-$NEXT-windows-x64-setup.exe"
 [ -f "$EXE" ] || die "构建产物缺失: $EXE"
 [ -f dist/releases/nsgo-update.yaml ] || die "缺少 dist/releases/nsgo-update.yaml"
 
-# 拷到桌面
-DESKTOP=""
-if [ -n "${USERPROFILE:-}" ] && [ -d "$USERPROFILE/Desktop" ]; then
-  DESKTOP="$USERPROFILE/Desktop"
-elif [ -d "$HOME/Desktop" ]; then
-  DESKTOP="$HOME/Desktop"
-fi
-if [ -n "$DESKTOP" ]; then
-  cp "$APK" "$DESKTOP/"
-  # 清掉桌面上旧版本的 APK，避免装错
-  for old in "$DESKTOP"/easywords-*-android-arm64.apk; do
-    [ -e "$old" ] || continue
-    [ "$old" = "$DESKTOP/easywords-$NEXT-android-arm64.apk" ] || rm -f "$old"
-  done
-  log "已复制到桌面: $DESKTOP"
-fi
-
+# 构建产物只留在 dist/releases/，不再往桌面复制 APK。
 SHA=$(sha256sum "$APK" | awk '{print $1}')
 log "APK: $APK"
 log "SHA-256: $SHA"
